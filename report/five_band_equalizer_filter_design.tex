@@ -1,0 +1,129 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{amsmath,amssymb,booktabs,graphicx,siunitx}
+\usepackage{url}
+\title{Design and Fixed-Point Preparation of a Five-Band Complementary FIR Audio Equalizer}
+\author{\IEEEauthorblockN{Het Sachani}\IEEEauthorblockA{Electronics and VLSI Design\\Dhirubhai Ambani University}}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This report describes the filter-bank design for a programmable five-band audio equalizer intended for FPGA implementation. Four linear-phase, Kaiser-windowed low-pass FIR prototypes are used to construct five complementary frequency bands. The sampling frequency is \SI{48}{kHz}; nominal equalization centres are 100 Hz, 400 Hz, 1 kHz, 4 kHz, and 10 kHz. A \SI{50}{dB} stopband attenuation target is adopted. The prototypes are aligned to a common delay and their coefficients are quantised to signed 16-bit Q1.15 format.
+\end{abstract}
+
+\section{Objectives and Specifications}
+The nominal equalizer centre frequencies are
+\begin{equation}
+f_c=\{100,400,1000,4000,10000\}\ \si{Hz}.
+\end{equation}
+The sampling rate is $F_s=\SI{48}{kHz}$, giving a Nyquist frequency of \SI{24}{kHz}. Rather than implementing five independently designed band-pass filters, four cumulative low-pass prototypes are used. The revised specifications are given in Table~\ref{tab:spec}. The transition bandwidth is $\Delta f=f_s-f_p$, while the cutoff for the windowed low-pass design is the arithmetic midpoint $f_{\mathrm{cut}}=(f_p+f_s)/2$.
+
+\begin{table}[!t]
+\centering
+\caption{Low-pass prototype specifications}
+\label{tab:spec}
+\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Filter & $f_p$ (Hz) & $f_s$ (Hz) & $f_{cut}$ (Hz) & $\Delta f$ (Hz)\\
+\midrule
+LP1 & 120 & 320 & 220 & 200\\
+LP2 & 500 & 900 & 700 & 400\\
+LP3 & 1500 & 3000 & 2250 & 1500\\
+LP4 & 5000 & 9000 & 7000 & 4000\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A Kaiser window is used with target stopband attenuation $A_s=\SI{50}{dB}$ and the previously validated design parameter $\beta=4.5335$. The retained prototype orders are 750, 372, 94, and 36. Each order is even, producing an odd tap count and integer linear-phase group delay. The prototype designs are Kaiser-windowed; they are not Hamming-windowed.
+
+\section{Complementary Filter-Bank Construction}
+Let $L_1(z)$ through $L_4(z)$ denote the four low-pass prototype transfer functions aligned to common delay $D=375$ samples. The five band responses are
+\begin{align}
+H_1(z)&=L_1(z),\\
+H_2(z)&=L_2(z)-L_1(z),\\
+H_3(z)&=L_3(z)-L_2(z),\\
+H_4(z)&=L_4(z)-L_3(z),\\
+H_5(z)&=z^{-D}-L_4(z).
+\end{align}
+Their sum telescopes:
+\begin{equation}
+\sum_{i=1}^{5}H_i(z)=z^{-D}.
+\label{eq:pr}
+\end{equation}
+Thus, when all band gains are unity (0 dB), the ideal-arithmetic filter bank reconstructs a delayed input. This requires consistent delay alignment. It does not imply that arbitrary unequal gain settings produce a flat response.
+
+For gains $G_i=10^{g_i/20}$, the output is $Y(z)=X(z)\sum_iG_iH_i(z)$. Substitution gives
+\begin{align}
+Y(z)=X(z)\big[&G_5z^{-D}+(G_1-G_2)L_1(z)\\
+&+(G_2-G_3)L_2(z)+(G_3-G_4)L_3(z)\\
+&+(G_4-G_5)L_4(z)\big].
+\label{eq:mix}
+\end{align}
+This formulation uses four low-pass FIR computations followed by gain-difference multiplications and accumulation, instead of five independent band-pass FIR engines.
+
+\section{Tap Counts and Delay Alignment}
+The group delay of an odd-length symmetric FIR is $(N-1)/2$. LP1 has the maximum delay of 375 samples, so the other outputs are delayed by 189, 328, and 357 samples. The common latency is
+\begin{equation}
+T_D=\frac{375}{48000}=\SI{7.8125}{ms}.
+\end{equation}
+These are output delay pipelines, not zero-padded coefficient vectors. Table~\ref{tab:taps} summarises the implementation parameters.
+
+\begin{table}[!t]
+\centering
+\caption{Prototype implementation parameters}
+\label{tab:taps}
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Filter & Order & Taps & Natural $D$ & Extra $D$ & Unique coeff.\\
+\midrule
+LP1 & 750 & 751 & 375 & 0 & 376\\
+LP2 & 372 & 373 & 186 & 189 & 187\\
+LP3 & 94 & 95 & 47 & 328 & 48\\
+LP4 & 36 & 37 & 18 & 357 & 19\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Coefficient Quantisation}
+Floating-point coefficients are quantised to signed 16-bit Q1.15 using round-to-nearest:
+\begin{equation}
+h_q[n]=\frac{\mathrm{sat}_{[-32768,32767]}(\mathrm{round}(2^{15}h[n]))}{2^{15}}.
+\end{equation}
+The quantisation step is $2^{-15}$ and the ideal rounding error is bounded by half an LSB, $2^{-16}$. The maximum coefficient magnitude is below 0.292, so the prototypes fit in Q1.15. Earlier quantisation analysis gave maximum coefficient errors of approximately $1.5\times10^{-5}$ or less and confirmed exact symmetry. The MATLAB script exports full coefficient vectors and unique symmetric halves as two's-complement hexadecimal memory files.
+
+\section{MATLAB Verification and Results}
+The supplied script \texttt{matlab/final\_filter\_design.m} regenerates all four Kaiser prototypes, quantises their coefficients, and computes floating-point and Q1.15 magnitude and unwrapped phase responses. It measures passband ripple over $0\leq f\leq f_p$ and stopband attenuation over $f_s\leq f\leq\SI{24}{kHz}$. It also derives all five complementary impulse responses and verifies their sum against a unit impulse delayed by 375 samples.
+
+Previously obtained MATLAB floating-point prototype measurements are listed in Table~\ref{tab:response}. The accompanying script remeasures the Q1.15 responses and saves those values in \texttt{results/filter\_design\_results.csv}; small changes from coefficient quantisation are expected.
+
+\begin{table}[!t]
+\centering
+\caption{Previously obtained floating-point prototype response measurements}
+\label{tab:response}
+\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Filter & Passband ripple (dB) & Stopband attenuation (dB)\\
+\midrule
+LP1 & 0.06578 & 50.01551\\
+LP2 & 0.05566 & 50.21722\\
+LP3 & 0.05614 & 50.56278\\
+LP4 & 0.04899 & 50.89680\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The script generates four-prototype magnitude and phase plots, five complementary-band magnitude plots, an example combined response for gain settings $[+5,0,-3,+2,0]$ dB, and a quantitative CSV. Phase near response nulls should be interpreted cautiously because it is ill-defined where magnitude approaches zero. The complementary reconstruction identity is algebraic; a separate RTL test is required to quantify finite-width multiplication, accumulation, rounding, and saturation effects.
+
+\section{FPGA Considerations and Conclusion}
+Coefficient symmetry reduces the unique coefficient multiplications to
+\begin{equation}
+376+187+48+19=630.
+\end{equation}
+The input history can be shared by all four prototypes. A shared MAC datapath is feasible in principle: at a nominal \SI{100}{MHz} processing clock, 630 MAC operations require at least \SI{6.3}{\micro s}, compared with a \SI{20.833}{\micro s} sample interval. Controller, memory, pipeline, and timing-closure overhead must still be included for the selected FPGA.
+
+The proposed audio format is signed 16-bit Q1.15 PCM at \SI{48}{kHz}; gain values use signed Q2.14. Accumulator widths must be confirmed using coefficient absolute-sum bounds and worst-case gain combinations before RTL widths are frozen. The final stage should use defined rounding and saturation rather than wraparound.
+
+A five-band equalizer has thus been formulated using four cumulative Kaiser-windowed low-pass FIR prototypes and subtraction to obtain five complementary bands. The unity-gain reconstruction property, common delay, coefficient format, and response measurements provide a reproducible starting point for bit-accurate simulation and FPGA implementation.
+\end{document}
