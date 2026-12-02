@@ -25,9 +25,10 @@ module symmetric_fir_serial #(
     integer n;
 
     wire signed [16:0] pair_sum =
-        (index == (TAPS/2)) ?
+        (index >= HALF_TAPS) ? 17'sd0 :
+        ((index == (TAPS/2)) ?
         {{1{history[index][15]}},history[index]} :
-        ($signed(history[index]) + $signed(history[TAPS-1-index]));
+        ($signed(history[index]) + $signed(history[TAPS-1-index])));
     wire signed [32:0] product = pair_sum * coeff_mem[index < HALF_TAPS ? index : 0];
     wire signed [47:0] product_ext = {{15{product[32]}},product};
     wire signed [47:0] accum_next = accumulator + product_ext;

@@ -50,10 +50,7 @@ module five_band_equalizer_core #(
     reg signed [15:0] lp3_delay_line [0:LP3_DELAY-1];
     reg signed [15:0] lp4_delay_line [0:LP4_DELAY-1];
     reg signed [15:0] input_delay_line [0:INPUT_DELAY-1];
-    wire signed [15:0] lp2_aligned = lp2_delay_line[LP2_DELAY-1];
-    wire signed [15:0] lp3_aligned = lp3_delay_line[LP3_DELAY-1];
-    wire signed [15:0] lp4_aligned = lp4_delay_line[LP4_DELAY-1];
-    wire signed [15:0] input_aligned = input_delay_line[INPUT_DELAY-1];
+    reg signed [15:0] lp2_aligned, lp3_aligned, lp4_aligned, input_aligned;
     integer i;
 
     wire signed [15:0] g1,g2,g3,g4,g5;
@@ -75,6 +72,10 @@ module five_band_equalizer_core #(
             running <= 1'b0;
             sample_out_valid <= 1'b0;
             sample_out <= 0;
+            lp2_aligned <= 0;
+            lp3_aligned <= 0;
+            lp4_aligned <= 0;
+            input_aligned <= 0;
             for (i=0;i<LP2_DELAY;i=i+1) lp2_delay_line[i] <= 0;
             for (i=0;i<LP3_DELAY;i=i+1) lp3_delay_line[i] <= 0;
             for (i=0;i<LP4_DELAY;i=i+1) lp4_delay_line[i] <= 0;
@@ -87,18 +88,23 @@ module five_band_equalizer_core #(
             if (running && b1 && b2 && b3 && b4) begin
                 for (i=LP2_DELAY-1;i>0;i=i-1) lp2_delay_line[i] <= lp2_delay_line[i-1];
                 lp2_delay_line[0] <= lp2_now;
+                lp2_aligned <= lp2_delay_line[LP2_DELAY-1];
 
                 for (i=LP3_DELAY-1;i>0;i=i-1) lp3_delay_line[i] <= lp3_delay_line[i-1];
                 lp3_delay_line[0] <= lp3_now;
+                lp3_aligned <= lp3_delay_line[LP3_DELAY-1];
 
                 for (i=LP4_DELAY-1;i>0;i=i-1) lp4_delay_line[i] <= lp4_delay_line[i-1];
                 lp4_delay_line[0] <= lp4_now;
+                lp4_aligned <= lp4_delay_line[LP4_DELAY-1];
 
                 for (i=INPUT_DELAY-1;i>0;i=i-1) input_delay_line[i] <= input_delay_line[i-1];
                 input_delay_line[0] <= sample_in;
+                input_aligned <= input_delay_line[INPUT_DELAY-1];
 
-                // Mixer uses the current delayed taps (pre-shift values), so
-                // each complementary band corresponds to the same input sample.
+                // Mixer sees the previous aligned delay-line outputs. This is
+                // intentional nonblocking behavior; the corresponding LP1
+                // output is delayed by 375 samples as well.
                 sample_out <= mixed;
                 sample_out_valid <= 1'b1;
                 running <= 1'b0;
